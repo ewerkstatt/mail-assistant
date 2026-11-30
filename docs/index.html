@@ -55,6 +55,7 @@
     <li>Teilt jede Nachricht in <em>Wichtig</em>, <em>Nicht wichtig</em> oder <em>Vorsicht</em> ein und schreibt in einfachen Worten dazu, worum es geht und was zu tun ist (Zusammenfassung nur mit Claude API-Key).</li>
     <li>Erkennt typische Betrugsmerkmale: gefälschte Absender (SPF/DKIM/DMARC), Markennamen mit fremder Domain, verdächtige Links und gefährliche Anhänge.</li>
     <li>Liest Nachrichten auf Wunsch vor (Windows-Sprachausgabe).</li>
+    <li>Öffnet die gewählte Nachricht auf Tastendruck in Thunderbird, etwa um zu antworten oder sie zu löschen.</li>
     <li>Eigene Regeln pro Absender oder Domain, z. B. „Ordination immer wichtig“. Wirkt eine Mail gefälscht, greift die Regel nicht.</li>
     <li>Aktualisiert sich selbst, sobald eine neue Version auf GitHub erscheint.</li>
   </ul>
@@ -85,6 +86,17 @@
     <li><kbd>Leertaste</kbd> vorlesen, <kbd>Esc</kbd> stoppen</li>
     <li><kbd>T</kbd> ganzen Text statt Zusammenfassung zeigen</li>
     <li><kbd>Strg</kbd> + <kbd>+</kbd> / <kbd>–</kbd> Schrift größer oder kleiner</li>
+    <li><kbd>F5</kbd> neu laden (sonst automatisch alle 10 Minuten)</li>
+    <li><kbd>O</kbd> Nachricht in Thunderbird öffnen, <kbd>K</kbd> als Kopie öffnen</li>
+    <li><kbd>Strg</kbd> + <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> Absender immer als Wichtig, Nicht wichtig oder Vorsicht einstufen, <kbd>Strg</kbd> + <kbd>0</kbd> eigene Regel entfernen</li>
+  </ul>
+
+  <h2>In Thunderbird öffnen</h2>
+  <p>Mit <kbd>O</kbd> oder dem Button „In Thunderbird öffnen“ erscheint die Originalnachricht in Thunderbird (ab Version 91). Dort lässt sie sich wie gewohnt beantworten, löschen oder verschieben. Thunderbird markiert sie dabei als gelesen; der Mail-Assistant selbst bleibt rein lesend.</p>
+  <ul>
+    <li>Ist Thunderbird noch geschlossen, startet der Assistant es zuerst und öffnet die Nachricht nach einigen Sekunden. Die Wartezeit lässt sich in den Einstellungen ändern (Standard 8 Sekunden).</li>
+    <li>Findet Thunderbird eine ganz neue Nachricht noch nicht, öffnet <kbd>K</kbd> eine Kopie. Löschen oder Verschieben wirkt sich dort nicht auf das Postfach aus. Kopien werden beim nächsten Start entfernt.</li>
+    <li>Bei Nachrichten unter „Vorsicht“ fragt das Programm vorher nach. Voreingestellt ist „Nein“.</li>
   </ul>
 
   <h2>Herunterladen</h2>
