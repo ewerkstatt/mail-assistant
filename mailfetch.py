@@ -203,3 +203,35 @@ def fetch_mails(server, port, user, password, folder, days, max_count, known_key
             conn.logout()
         except Exception:
             pass
+
+
+def fetch_raw(server, port, user, password, folder, key, message_id=None):
+    """Return the raw bytes of one mail (read-only), found by Message-ID or by a 'uid:' key."""
+    conn = imaplib.IMAP4_SSL(server, int(port), ssl_context=ssl.create_default_context(), timeout=30)
+    try:
+        conn.login(user, password)
+        if key.startswith("uid:"):
+            # key format: uid:<folder>:<uid>
+            folder, uid = key[4:].rsplit(":", 1)
+            uids = [uid.encode()] if uid.isdigit() else []
+        else:
+            uids = None
+        mailbox = f'"{folder}"' if " " in folder else folder
+        typ, _ = conn.select(mailbox, readonly=True)  # EXAMINE: read-only
+        if typ != "OK":
+            raise RuntimeError(f"Ordner '{folder}' nicht gefunden")
+        if uids is None:
+            if not message_id:
+                return None
+            # caller passes a validated ID without quotes, spaces or backslashes
+            typ, data = conn.uid("search", None, "HEADER", "Message-ID", f'"<{message_id}>"')
+            uids = data[0].split() if typ == "OK" and data and data[0] else []
+        if not uids:
+            return None
+        typ, data = conn.uid("fetch", uids[-1].decode(), "(BODY.PEEK[])")
+        return next((it[1] for it in data or [] if isinstance(it, tuple)), None)
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass

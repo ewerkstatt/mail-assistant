@@ -25,6 +25,8 @@ DEFAULTS = {
     "auto_refresh_minutes": "10",
     "trusted_senders": "",
     "auto_update": "1",
+    "thunderbird_path": "",  # empty: detect automatically
+    "thunderbird_start_wait": "8",  # seconds after a cold start before the mid: link is sent
 }
 
 

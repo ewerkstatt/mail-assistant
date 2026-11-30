@@ -41,6 +41,24 @@ Einstellungen und Cache: `%APPDATA%\MailAssistant\`.
 | F5 | Neu laden (sonst automatisch alle 10 Minuten) |
 | Strg+1 / 2 / 3 | Absender der gewählten Mail immer als Wichtig / Nicht wichtig / Vorsicht |
 | Strg+0 | Eigene Regel für diesen Absender entfernen |
+| O | Gewählte Mail in Thunderbird öffnen |
+| K | Kopie der Mail öffnen (falls Thunderbird sie mit O nicht findet) |
+
+## In Thunderbird öffnen
+
+**O** öffnet die Originalmail in Thunderbird über ihre Message-ID (`thunderbird.exe mid:…`, ab Thunderbird 91).
+Dort kann man wie gewohnt antworten, löschen oder verschieben. Thunderbird markiert die Mail dabei als gelesen,
+der Mail-Assistant selbst bleibt rein lesend. Thunderbird findet die Mail nur, wenn es den Ordner schon
+abgeglichen hat; bei einer ganz neuen Mail kann sie kurz fehlen.
+Ist Thunderbird noch geschlossen, startet der Assistant es zuerst und schickt die Mail nach einer Wartezeit
+(Einstellung, Standard 8 Sekunden; auf langsamen PCs erhöhen).
+
+**K** lädt die Mail (lesend) und öffnet sie als `.eml`-Kopie. Löschen oder Verschieben wirkt sich dort nicht
+auf das Postfach aus. Die Kopien liegen in `%APPDATA%\MailAssistant\kopien\` und werden beim nächsten Start
+gelöscht.
+
+Bei Mails unter **Vorsicht** kommt vorher eine Rückfrage (voreingestellt: Nein).
+Thunderbird wird über die Registry gefunden; sonst in den Einstellungen den Pfad zu `thunderbird.exe` eintragen.
 
 ## Eigene Absender-Regeln
 

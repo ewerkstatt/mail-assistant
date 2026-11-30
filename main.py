@@ -19,9 +19,10 @@ from tkinter import messagebox
 
 from analyse import ANALYSIS_VERSION, analyse_mail
 from config import Config, app_dir
-from mailfetch import fetch_mails
+from mailfetch import fetch_mails, fetch_raw
 from speech import Speaker
 from version import VERSION
+import thunderbird as tbird
 import update
 
 APP_TITLE = "Mail-Assistant"
@@ -120,6 +121,8 @@ class SettingsDialog(tk.Toplevel):
         ("auto_speak", "Automatisch vorlesen (1 = ja, 0 = nein)", False),
         ("auto_refresh_minutes", "Automatisch neu laden alle … Minuten (0 = aus)", False),
         ("auto_update", "Updates automatisch installieren (1 = ja, 0 = nein)", False),
+        ("thunderbird_path", "Thunderbird-Programm (leer = automatisch suchen)", False),
+        ("thunderbird_start_wait", "Wartezeit nach dem Start von Thunderbird (Sekunden)", False),
     ]
 
     def __init__(self, app):
@@ -152,7 +155,8 @@ class SettingsDialog(tk.Toplevel):
     def save(self):
         cfg = self.app.cfg
         values = {k: v.get().strip() for k, v in self.vars.items()}
-        for key in ("imap_port", "days", "max_mails", "speech_rate", "auto_speak", "auto_refresh_minutes", "auto_update"):
+        for key in ("imap_port", "days", "max_mails", "speech_rate", "auto_speak", "auto_refresh_minutes", "auto_update",
+                    "thunderbird_start_wait"):
             try:
                 int(values[key])
             except ValueError:
@@ -190,6 +194,10 @@ class App:
         self._refresh_job = None
         self.quiet = False
         self.counts = {}
+        self._copy_busy = False
+        self._tb_pending = None  # after() job while Thunderbird starts
+        if not demo:
+            tbird.cleanup_copies()  # copies from the last session
 
         size = self.cfg.getint("font_size")
         self.font = tkfont.Font(family="Segoe UI", size=size)
@@ -234,6 +242,8 @@ class App:
         tool("⏹ Stopp (Esc)", self.speaker.stop)
         self.text_btn = tool("📄 Text anzeigen (T)", self.toggle_text)
         tool("⟳ Neu laden (F5)", self.refresh)
+        tool("✉ In Thunderbird öffnen (O)", self.open_in_thunderbird)
+        tool("Kopie öffnen (K)", self.open_copy)
         tool("⚙", self.open_settings, side="right")
         tool("A –", lambda: self.change_font(-2), side="right")
         tool("A +", lambda: self.change_font(+2), side="right")
@@ -294,6 +304,10 @@ class App:
         r.bind("<Return>", lambda e: self.speak_current())
         r.bind("<Escape>", lambda e: self.speaker.stop())
         r.bind("t", lambda e: self.toggle_text())
+        for k in ("o", "O"):
+            r.bind(k, lambda e: self.open_in_thunderbird())
+        for k in ("k", "K"):
+            r.bind(k, lambda e: self.open_copy())
         r.bind("<Control-plus>", lambda e: self.change_font(+2))
         r.bind("<Control-equal>", lambda e: self.change_font(+2))
         r.bind("<Control-minus>", lambda e: self.change_font(-2))
@@ -498,6 +512,119 @@ class App:
     def open_settings(self):
         SettingsDialog(self)
 
+    # ---------- Thunderbird ----------
+    def _tell(self, msg, error=False):
+        self.set_status(msg, error=error)
+        self.speaker.say(msg)
+
+    def _selected_record(self):
+        key = self.selected_key()
+        return self.records.get(key) if key else None
+
+    def _confirm_open(self, rec) -> bool:
+        """Extra confirmation for suspicious mails; default answer is No."""
+        if self.cat_of(rec) != "verdacht":
+            return True
+        msg = ("Diese Nachricht ist verdächtig.\n\n"
+               "Keine Links anklicken, keine Anhänge öffnen und keine Daten eingeben.\n\n"
+               "Trotzdem in Thunderbird öffnen?")
+        self.speaker.say(msg.replace("\n", " "))
+        ok = messagebox.askyesno("Vorsicht", msg, icon="warning", default="no", parent=self.root)
+        self.speaker.stop()
+        return ok
+
+    def open_in_thunderbird(self):
+        """Show the original mail in Thunderbird (via Message-ID)."""
+        rec = self._selected_record()
+        if not rec:
+            return
+        if self.demo:
+            self._tell("Demo-Modus: Hier würde sich die Nachricht in Thunderbird öffnen.")
+            return
+        tb = tbird.find_thunderbird(self.cfg.get("thunderbird_path"))
+        if not tb:
+            self._tell("Thunderbird wurde nicht gefunden. Bitte in den Einstellungen "
+                       "den Pfad zu thunderbird.exe eintragen.", error=True)
+            return
+        if not self._confirm_open(rec):
+            return
+        if not tbird.clean_message_id(rec["key"]):
+            self.set_status("Diese Nachricht hat keine Kennung. Sie wird als Kopie geöffnet.")
+            self._start_copy(rec, tb)
+            return
+        if self._tb_pending:
+            # Thunderbird is still starting: open the newly chosen mail instead
+            self.root.after_cancel(self._tb_pending)
+        elif not tbird.is_running(tb):
+            # cold start: Thunderbird ignores mid: links until its accounts are loaded
+            try:
+                tbird.start(tb)
+            except OSError as e:
+                self._tell(f"Thunderbird konnte nicht gestartet werden: {e}", error=True)
+                return
+        else:
+            self._open_original(tb, rec["key"])
+            return
+        wait = max(1, min(60, self.cfg.getint("thunderbird_start_wait")))
+        self._tell("Thunderbird wird gestartet, die Nachricht öffnet sich gleich.")
+        key = rec["key"]
+        self._tb_pending = self.root.after(wait * 1000, lambda: self._open_original(tb, key))
+
+    def _open_original(self, tb, key):
+        self._tb_pending = None
+        try:
+            tbird.open_original(tb, key)
+        except (OSError, ValueError) as e:
+            self._tell(f"Thunderbird konnte nicht gestartet werden: {e}", error=True)
+            return
+        self._tell("Die Nachricht wird in Thunderbird geöffnet. "
+                   "Falls sie dort nicht erscheint, drücken Sie die Taste K.")
+
+    def open_copy(self):
+        """Fallback: fetch the mail read-only and open it as .eml copy."""
+        rec = self._selected_record()
+        if not rec:
+            return
+        if self.demo:
+            self._tell("Demo-Modus: Hier würde sich eine Kopie der Nachricht öffnen.")
+            return
+        if not self._confirm_open(rec):
+            return
+        self._start_copy(rec, tbird.find_thunderbird(self.cfg.get("thunderbird_path")))
+
+    def _start_copy(self, rec, tb):
+        if self._copy_busy:
+            return
+        self._copy_busy = True
+        cfg = self.cfg
+        s = {k: cfg.get(k) for k in ("imap_server", "imap_port", "imap_user", "folder")}
+        s["password"] = cfg.get_secret(f"imap:{cfg.get('imap_user')}")
+        self.set_status("Nachricht wird geladen …")
+        threading.Thread(target=self._copy_worker, args=(s, rec["key"], tb), daemon=True).start()
+
+    def _copy_worker(self, s, key, tb):
+        try:
+            raw = fetch_raw(s["imap_server"], s["imap_port"], s["imap_user"], s["password"],
+                            s["folder"], key, tbird.clean_message_id(key))
+        except Exception as e:
+            self._log_error(f"Kopie öffnen: {e}")
+            raw = None
+        self.q.put(("copy", (raw, key, tb)))
+
+    def _finish_copy(self, payload):
+        self._copy_busy = False
+        raw, key, tb = payload
+        if not raw:
+            self._tell("Die Nachricht konnte nicht geladen werden.", error=True)
+            return
+        try:
+            tbird.open_copy(tb, raw, key)
+        except OSError as e:
+            self._tell(f"Die Kopie konnte nicht geöffnet werden: {e}", error=True)
+            return
+        self._tell("Eine Kopie der Nachricht wird geöffnet. Löschen oder Verschieben "
+                   "wirkt sich dort nicht auf das Postfach aus.")
+
     # ---------- loading ----------
     def start(self):
         cfg = self.cfg
@@ -603,6 +730,8 @@ class App:
                 elif kind == "done":
                     self._finish(payload)
                     changed = True
+                elif kind == "copy":
+                    self._finish_copy(payload)
                 elif kind == "updating":
                     self.set_status(f"Neue Version {payload} wird installiert …")
                     self.speaker.say("Das Programm wird aktualisiert und startet gleich neu.")
